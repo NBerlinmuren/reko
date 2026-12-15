@@ -266,19 +266,24 @@
     ["video/webm;codecs=vp8,opus", "webm"],
     ["video/webm", "webm"],
   ];
-  // WebKitGTK (Linux) has MP4 trouble at the end of a file (see TAIL_MS), so
-  // it gets WebM when a build offers it; Windows and macOS make good MP4s.
   const webkitGtk = /Linux/.test(navigator.userAgent) && !/Chrome|Edg\//.test(navigator.userAgent);
   function pickFormat(): [string, string] | null {
     if (typeof MediaRecorder === "undefined") return null;
-    // On Linux, ask for Constrained Baseline H.264 (avc1.42E028): every
-    // GStreamer encoder makes it, while OpenH264 (what many distros have
-    // instead of x264) can't make High profile and would record nothing.
+    // On Linux the order is by how light the encoder is, because WebKitGTK
+    // encodes on the processor while you record. VP9 can't keep up at 1080p:
+    // on an 8-core desktop it delivered about 10 different frames a second and
+    // the picture ended seconds before the sound. So: H.264 first, as
+    // Constrained Baseline (avc1.42E028), which every GStreamer encoder makes
+    // (OpenH264, what many distros have instead of x264, can't make High
+    // profile and would record nothing); then VP8; VP9 only as a last resort.
+    // WebKitGTK damages the last second of an MP4's sound: TAIL_MS covers that.
     const order = webkitGtk
       ? [
-          ...FORMATS.filter(([, e]) => e === "webm"),
           ...FORMATS.filter(([m]) => m.includes("42E028")),
+          ...FORMATS.filter(([m]) => m.includes("vp8")),
+          ...FORMATS.filter(([m, e]) => e === "webm" && !m.includes("vp8") && !m.includes("vp9")),
           ...FORMATS.filter(([m, e]) => e !== "webm" && !m.includes("42E028")),
+          ...FORMATS.filter(([m]) => m.includes("vp9")),
         ]
       : FORMATS;
     return order.find(([m]) => MediaRecorder.isTypeSupported(m)) ?? null;
