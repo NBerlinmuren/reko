@@ -29,6 +29,14 @@ fn err<E: std::fmt::Display>(e: E) -> String {
     format!("{e:#}")
 }
 
+/// TLS settings for every HTTPS request made with ureq. Reko builds ureq
+/// with native-tls only (see Cargo.toml), but ureq asks for rustls unless
+/// told otherwise, and then fails every https:// request with "provider is
+/// Rustls but feature is not enabled".
+pub(crate) fn tls() -> ureq::tls::TlsConfig {
+    ureq::tls::TlsConfig::builder().provider(ureq::tls::TlsProvider::NativeTls).build()
+}
+
 /// Run a named action from a hotkey, the tray or the command line.
 /// Window-level actions are handled here; scrolling ones go to the prompter.
 pub fn dispatch(app: &AppHandle, action: &str) {

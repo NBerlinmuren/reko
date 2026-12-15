@@ -189,7 +189,8 @@ pub fn cancel() {
 }
 
 fn download(progress: &dyn Fn(u64, u64, &str), url: &str, dest: &Path) -> Result<()> {
-    let resp = ureq::get(url).call().with_context(|| format!("downloading {url}"))?;
+    let agent: ureq::Agent = ureq::Agent::config_builder().tls_config(crate::tls()).build().into();
+    let resp = agent.get(url).call().with_context(|| format!("downloading {url}"))?;
     let total: u64 = resp
         .headers()
         .get("content-length")

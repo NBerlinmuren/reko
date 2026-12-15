@@ -267,6 +267,7 @@ pub fn run_with(key: &str, r: Request, on_text: &dyn Fn(&str)) -> Result<Done> {
     let payload = body(&r, &model)?.to_string();
 
     let agent: ureq::Agent = ureq::Agent::config_builder()
+        .tls_config(crate::tls())
         .timeout_connect(Some(Duration::from_secs(15)))
         // Long enough for a slow first token; the body streams after that.
         .timeout_recv_response(Some(Duration::from_secs(180)))
@@ -357,6 +358,7 @@ pub fn test_key(model: Option<String>) -> Result<String> {
     let (key, _) = read_key().ok_or_else(|| anyhow!("No API key saved."))?;
     let model = model.filter(|m| MODELS.iter().any(|(id, ..)| id == m)).unwrap_or_else(|| DEFAULT_MODEL.into());
     let agent: ureq::Agent = ureq::Agent::config_builder()
+        .tls_config(crate::tls())
         .timeout_global(Some(Duration::from_secs(60)))
         .http_status_as_error(false)
         .build()
