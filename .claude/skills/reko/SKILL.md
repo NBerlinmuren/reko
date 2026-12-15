@@ -47,7 +47,7 @@ reko script set "block 3 intro" /tmp/intro.md      # 3. put it back
 - **A new manuscript is `new`, not `set`.** When asked for a different version of an existing one ("a shorter take", "an English version"), add it as a new script with a title that says what it is, unless the user asked to replace the original.
 - **Only delete when asked to.** `rm` also deletes the script's rehearsal history.
 - **Say what you changed.** After a `set`, tell the user in a sentence or two what is different, and the word count before and after (the command prints it).
-- If the user is typing in that same script in the app at the moment you `set` it, the app keeps their version and tells them. If they say your change didn't appear, that's why: `show` it again and redo the change on the current text.
+- If the user is typing in that same script in the app at the moment you `set` it, what they typed wins and your change is dropped. If they say your change didn't appear, that's why: `show` it again and redo the change on the current text.
 
 Backups: before `set` replaces a text or `rm` deletes a script, the old text is saved as a file in `~/.local/share/reko/backups/` and the command prints its path. To undo a change, `reko script set <script> <that file>`; to bring back a deleted script, `reko script new "<title>" <that file>`.
 
