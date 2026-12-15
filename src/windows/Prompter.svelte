@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { emit, listen } from "@tauri-apps/api/event";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { api, type Script } from "../lib/api";
@@ -53,6 +53,58 @@
   // Whole seconds, so state updates go out once a second rather than every frame.
   const remainingSec = $derived(Math.round(remaining));
   const chrome = $derived(!locked && (pointerInside || !playing) && !idle);
+
+  // ---- pictures: [picture: file] lines in the script ------------------------
+  // The picture of the part at the reading line stays up in a panel under the
+  // text, so it can be looked at while that part is read.
+
+  let winW = $state(0);
+  let winH = $state(0);
+  const hasPictures = $derived(parsed.blocks.some((b) => b.kind === "picture" || (b.kind === "heading" && !!b.picture)));
+  const picH = $derived(hasPictures ? Math.round(Math.min(winH * 0.58, (winW * 9) / 16)) : 0);
+  /** Where each heading and picture line sits in the text, top to bottom. */
+  let anchors = $state<{ top: number; src: string }[]>([]);
+  const picSrc = $derived.by(() => {
+    const y = pos + topPad + notchH + lineH;
+    let src = "";
+    for (const a of anchors) {
+      if (a.top > y) break;
+      src = a.src;
+    }
+    return src;
+  });
+  /** File path -> an address the window can show, or "!" and why it can't. */
+  let picUrls = $state<Record<string, string>>({});
+  const picAsked = new Set<string>();
+  const PIC_TYPES: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif", avif: "image/avif", bmp: "image/bmp" };
+
+  async function loadPicture(src: string) {
+    try {
+      const bytes = await api.readPicture(src);
+      const ext = src.split(".").pop()?.toLowerCase() ?? "";
+      picUrls[src] = URL.createObjectURL(new Blob([bytes], { type: PIC_TYPES[ext] ?? "image/png" }));
+    } catch (e) {
+      picUrls[src] = `!${e}`;
+    }
+  }
+
+  $effect(() => {
+    // Measured again whenever the text or its layout changes.
+    void parsed;
+    void contentH;
+    void vh;
+    if (!content) return;
+    const found = [...content.querySelectorAll<HTMLElement>("[data-pic]")].map((el) => ({ top: el.offsetTop, src: el.dataset.pic ?? "" }));
+    untrack(() => {
+      anchors = found;
+      for (const a of found) {
+        if (a.src && !picAsked.has(a.src)) {
+          picAsked.add(a.src);
+          loadPicture(a.src);
+        }
+      }
+    });
+  });
 
   const bg = $derived(`color-mix(in srgb, ${settings.bgColor} ${Math.round(settings.bgOpacity * 100)}%, transparent)`);
   const mirror = $derived(`scale(${settings.mirrorX ? -1 : 1}, ${settings.mirrorY ? -1 : 1})`);
@@ -672,10 +724,13 @@
   onpointerenter={() => (pointerInside = true)}
   onpointerleave={() => (pointerInside = false)}
   onpointermove={onPointerMove}
+  bind:clientWidth={winW}
+  bind:clientHeight={winH}
 >
   <div
     class="viewport"
     bind:clientHeight={vh}
+    style:bottom="{picH}px"
     style:transform={mirror}
     style:mask-image={mask}
     style:-webkit-mask-image={mask}
@@ -706,7 +761,9 @@
       {/if}
       {#each parsed.blocks as b, bi (bi)}
         {#if b.kind === "heading"}
-          <div class="block heading">{b.text}</div>
+          <div class="block heading" data-pic={b.picture ?? ""}>{b.text}</div>
+        {:else if b.kind === "picture"}
+          <div class="pic-anchor" data-pic={b.src}></div>
         {:else if b.kind === "divider"}
           <div class="block divider"></div>
         {:else if b.kind === "pause"}
@@ -721,6 +778,16 @@
       <div class="reading-line" style:top="{topPad + notchH}px" style:height="{lineH}px"></div>
     {/if}
   </div>
+
+  {#if hasPictures}
+    <div class="picture" style:height="{picH}px">
+      {#if picSrc && picUrls[picSrc]?.startsWith("!")}
+        <span class="pic-missing">Can't show the picture: {picUrls[picSrc].slice(1)}</span>
+      {:else if picSrc && picUrls[picSrc]}
+        <img src={picUrls[picSrc]} alt="" draggable="false" />
+      {/if}
+    </div>
+  {/if}
 
   {#if countdown > 0}
     <div class="countdown">{countdown}</div>
@@ -789,10 +856,10 @@
   {/if}
 
   {#if settings.showProgress && script}
-    <div class="footer" class:show={chrome || !playing}>
+    <div class="footer" class:show={chrome || !playing} style:bottom="{7 + picH}px">
       <span class="tnum">{formatDuration(remaining)} left</span>
     </div>
-    <div class="progress"><div style:width="{progress * 100}%"></div></div>
+    <div class="progress" style:bottom="{picH}px"><div style:width="{progress * 100}%"></div></div>
   {/if}
 
   {#if !locked && !fullscreen}
@@ -898,6 +965,32 @@
     font-weight: 500;
   }
 
+  .pic-anchor {
+    height: 0;
+  }
+  .picture {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgb(0 0 0 / 0.45);
+    pointer-events: none;
+  }
+  .picture img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+  }
+  .pic-missing {
+    padding: 0 16px;
+    font-size: 12px;
+    color: rgb(255 255 255 / 0.5);
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
   .reading-line {
     position: absolute;
     left: 0;

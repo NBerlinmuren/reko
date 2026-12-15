@@ -137,6 +137,7 @@ Reko understands a few bits of Markdown-style markup:
 | `**really**` | Emphasised words |
 | `[smile]` | A note to yourself, shown dimmed. Voice follow doesn't wait for you to say it |
 | `[pause]` on its own line | Scrolling stops there until you continue (constant and sound modes) |
+| `[picture: /path/to/slide.png]` on its own line | That image stays up in a panel under the text while the part it stands in is read. Under a `#` heading it belongs to that section. For reading a talk with the slide in view |
 | `---` | A divider |
 
 Imported Word documents keep their headings and bold. PDFs come in as clean paragraphs, with broken lines joined and page numbers removed.

@@ -231,6 +231,10 @@ fn preview(body: &str) -> String {
         .lines()
         .map(str::trim)
         .filter(|l| !l.is_empty() && !l.starts_with('#') && *l != "---")
+        .filter(|l| {
+            let low = l.to_ascii_lowercase();
+            !(low.ends_with(']') && (low.starts_with("[picture:") || low.starts_with("[image:")))
+        })
         .collect::<Vec<_>>()
         .join(" ");
     flat.chars().take(120).collect()

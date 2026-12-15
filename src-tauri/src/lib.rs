@@ -457,6 +457,25 @@ fn rec_begin(state: tauri::State<AppState>, name: String, ext: String) -> CmdRes
     state.recordings.begin(&name, &ext).map_err(err)
 }
 
+/// An image named in a script's `[picture: ...]` line, for the prompter to show.
+/// Only image files are read, and nothing over 40 MB.
+#[tauri::command]
+fn read_picture(path: String) -> CmdResult<tauri::ipc::Response> {
+    let path = match path.strip_prefix("~/") {
+        Some(rest) => dirs::home_dir().ok_or("no home folder")?.join(rest),
+        None => std::path::PathBuf::from(&path),
+    };
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    if !matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "gif" | "avif" | "bmp") {
+        return Err(format!("{} is not an image file", path.display()));
+    }
+    let meta = std::fs::metadata(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    if meta.len() > 40 * 1024 * 1024 {
+        return Err(format!("{} is too large to show", path.display()));
+    }
+    std::fs::read(&path).map(tauri::ipc::Response::new).map_err(|e| format!("{}: {e}", path.display()))
+}
+
 /// One encoded chunk, sent as raw bytes with the recording id in a header.
 #[tauri::command]
 fn rec_chunk(state: tauri::State<AppState>, request: tauri::ipc::Request<'_>) -> CmdResult<()> {
@@ -708,6 +727,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            read_picture,
             list_scripts,
             get_script,
             create_script,

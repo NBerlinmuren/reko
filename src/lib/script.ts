@@ -4,6 +4,8 @@
 //   **bold**         emphasis
 //   [anything]       note to self: shown dimmed, never spoken
 //   [pause]          on its own line: constant scrolling stops here
+//   [picture: path]  on its own line: an image file, kept on screen beside the
+//                    text for as long as the part it stands in is being read
 //   ---              divider
 
 export type Inline =
@@ -13,7 +15,8 @@ export type Inline =
   | { kind: "note"; text: string };
 
 export type Block =
-  | { kind: "heading"; text: string }
+  | { kind: "heading"; text: string; picture?: string }
+  | { kind: "picture"; src: string }
   | { kind: "divider" }
   | { kind: "pause" }
   | { kind: "para"; inlines: Inline[] };
@@ -25,16 +28,20 @@ export interface Parsed {
 }
 
 const PAUSE = /^\[\s*pause\s*\]$/i;
+const PICTURE = /^\[\s*(?:picture|image)\s*:\s*(.+?)\s*\]$/i;
 
 export function parse(body: string): Parsed {
   const blocks: Block[] = [];
   const words: string[] = [];
   let para: string[] = [];
+  // The heading a picture belongs to, while nothing has been said under it yet.
+  let open: Extract<Block, { kind: "heading" }> | null = null;
 
   const flush = () => {
     if (para.length) {
       blocks.push({ kind: "para", inlines: inlines(para.join("\n"), words) });
       para = [];
+      open = null;
     }
   };
 
@@ -44,13 +51,21 @@ export function parse(body: string): Parsed {
       flush();
     } else if (/^#{1,6}\s+/.test(line)) {
       flush();
-      blocks.push({ kind: "heading", text: line.replace(/^#{1,6}\s+/, "") });
+      open = { kind: "heading", text: line.replace(/^#{1,6}\s+/, "") };
+      blocks.push(open);
     } else if (/^(-{3,}|\*{3,}|_{3,})$/.test(line)) {
       flush();
       blocks.push({ kind: "divider" });
     } else if (PAUSE.test(line)) {
       flush();
       blocks.push({ kind: "pause" });
+    } else if (PICTURE.test(line)) {
+      flush();
+      const src = PICTURE.exec(line)![1];
+      // Right under a heading, the picture is the heading's: it is up from the
+      // moment the heading reaches the reading line.
+      if (open && !open.picture) open.picture = src;
+      else blocks.push({ kind: "picture", src });
     } else {
       para.push(line);
     }

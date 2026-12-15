@@ -140,6 +140,8 @@ export const api = {
   revealPath: (path: string) => invoke<void>("reveal_path", { path }),
   deleteRecording: (path: string) => invoke<void>("delete_recording", { path }),
   currentScript: () => invoke<string | null>("current_script"),
+  /** The bytes of an image file named in a script's [picture: ...] line. */
+  readPicture: (path: string) => invoke<ArrayBuffer>("read_picture", { path }),
   prompterOpen: () => invoke<boolean>("prompter_open"),
   runAction: (action: string) => invoke<void>("run_action", { action }),
   setLocked: (locked: boolean) => invoke<void>("set_locked", { locked }),

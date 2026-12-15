@@ -61,6 +61,7 @@ Plain text with a little markup that the prompter understands:
 | `**really**` | Words to stress |
 | `[smile]` | A note to the speaker, shown dimmed, not read aloud |
 | `[pause]` on a line of its own | The scroll stops there until the speaker continues |
+| `[picture: /absolute/path.png]` on a line of its own | That image file stays up in a panel under the text while the part it stands in is read (right under a `# heading`: for that whole section). Not read aloud, not counted. png, jpg, webp, gif |
 | `---` on a line of its own | A divider |
 
 Nothing else is markup: no lists, links, tables, italics or nested headings. Paragraphs are separated by a blank line. Keep the user's existing markup unless they ask otherwise.
@@ -93,3 +94,11 @@ reko --action visibility # show / hide the prompter
 ```
 
 Only do these when the user asks: they may be mid-recording.
+
+## Camera takes
+
+Reko's recorder films the speaker while the prompter runs. `reko --action recorder` opens it and
+`reko --action record` starts or stops a take (same rule: only when asked). Takes are saved to
+`~/Videos/Reko/<manuscript title> <date> <time>.mp4`, and `reko script takes <script> --json` lists
+each take with its `recording` file. To play one: the recorder's "Saved" card or Takes in the main
+window, or `mpv <file>`.
