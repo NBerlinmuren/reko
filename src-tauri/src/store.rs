@@ -173,6 +173,21 @@ impl Store {
         Ok(())
     }
 
+    /// A number that changes whenever another program writes to the library
+    /// (the `reko script` commands do). Writes made through this `Store`
+    /// don't change it.
+    pub fn data_version(&self) -> Result<i64> {
+        Ok(self.db.lock().query_row("PRAGMA data_version", [], |r| r.get(0))?)
+    }
+
+    /// When each script was last changed, by id.
+    pub fn stamps(&self) -> Result<std::collections::HashMap<String, i64>> {
+        let db = self.db.lock();
+        let mut stmt = db.prepare("SELECT id, updated FROM scripts")?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
     pub fn get_kv(&self, key: &str) -> Result<Option<String>> {
         Ok(self.db.lock().query_row("SELECT value FROM kv WHERE key = ?1", [key], |r| r.get(0)).optional()?)
     }
@@ -236,13 +251,34 @@ mod tests {
         let got = store.get(&s.id).unwrap().unwrap();
         assert_eq!(got.title, "Hi 2");
         let meta = store.list().unwrap();
-        assert_eq!(meta[0].words, 3);
+        // By id, not position: scripts made in the same millisecond tie on order.
+        assert_eq!(meta.iter().find(|m| m.id == s.id).unwrap().words, 3);
         assert_eq!(spoken_words("# Head\nsay **this** [not this] now\n---\n[pause]"), 3);
         store.delete(&s.id).unwrap();
         assert!(store.get(&s.id).unwrap().is_none());
         store.set_kv("a", "1").unwrap();
         store.set_kv("a", "2").unwrap();
         assert_eq!(store.get_kv("a").unwrap().as_deref(), Some("2"));
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn sees_writes_from_another_program() {
+        let dir = std::env::temp_dir().join(format!("reko-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let app = Store::open_at(dir.join("t.db")).unwrap();
+        let cli = Store::open_at(dir.join("t.db")).unwrap();
+        let v0 = app.data_version().unwrap();
+        let own = app.create("Mine", "written in the app").unwrap();
+        assert_eq!(app.data_version().unwrap(), v0, "own writes don't count");
+        let before = app.stamps().unwrap();
+        let theirs = cli.create("Theirs", "written in the terminal").unwrap();
+        cli.update(&own.id, "Mine", "changed in the terminal").unwrap();
+        assert_ne!(app.data_version().unwrap(), v0);
+        let after = app.stamps().unwrap();
+        assert!(!before.contains_key(&theirs.id) && after.contains_key(&theirs.id));
+        assert!(after[&own.id] >= before[&own.id]);
+        assert_eq!(app.get(&own.id).unwrap().unwrap().body, "changed in the terminal");
         std::fs::remove_dir_all(dir).ok();
     }
 }

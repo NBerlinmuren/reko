@@ -2,6 +2,9 @@
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    if matches!(args.get(1).map(String::as_str), Some("script" | "scripts")) {
+        std::process::exit(reko_lib::script_cli(&args[2..]));
+    }
     if args.get(1).map(String::as_str) == Some("--install-model") {
         if let Err(e) = reko_lib::install_model_cli(args.get(2).map(String::as_str).unwrap_or("")) {
             eprintln!("install failed: {e:#}");

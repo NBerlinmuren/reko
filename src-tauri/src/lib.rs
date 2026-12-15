@@ -1,6 +1,7 @@
 mod ai;
 #[cfg(target_os = "linux")]
 mod cleanmic;
+mod cli;
 mod follow;
 mod gamepad;
 mod hotkeys;
@@ -73,11 +74,52 @@ fn show_main(app: &AppHandle) {
 }
 
 fn handle_args(app: &AppHandle, args: &[String]) {
-    if let Some(action) = args.iter().position(|a| a == "--action").and_then(|i| args.get(i + 1)) {
+    let value = |flag: &str| args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1));
+    if let Some(action) = value("--action") {
         dispatch(app, action);
+    } else if let Some(id) = value("--prompt") {
+        // `reko script open <script>`
+        match prompter::open(app, id.clone()) {
+            Ok(()) => {
+                let _ = app.emit_to("main", "reko:select", id);
+            }
+            Err(e) => log::warn!("opening the prompter: {e}"),
+        }
     } else {
         show_main(app);
     }
+}
+
+/// Scripts can be changed from outside the app, by the `reko script`
+/// commands. Notice those changes and show them: the library list, the
+/// editor, and the prompter if it has that script up.
+fn watch_library(app: AppHandle) {
+    std::thread::spawn(move || {
+        let state = app.state::<AppState>();
+        let mut version = state.store.data_version().unwrap_or(0);
+        let mut stamps = state.store.stamps().unwrap_or_default();
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            let (Ok(v), Ok(now)) = (state.store.data_version(), state.store.stamps()) else { continue };
+            if v != version {
+                let changed: Vec<&String> = now.iter().filter(|(id, t)| stamps.get(*id) != Some(*t)).map(|(id, _)| id).collect();
+                let removed: Vec<&String> = stamps.keys().filter(|id| !now.contains_key(*id)).collect();
+                if !changed.is_empty() || !removed.is_empty() {
+                    let _ = app.emit_to("main", "reko:library-changed", serde_json::json!({ "changed": changed, "removed": removed }));
+                }
+                let current = state.current.lock().clone();
+                if let Some(cur) = current {
+                    if removed.contains(&&cur) {
+                        prompter::close(&app);
+                    } else if changed.contains(&&cur) {
+                        let _ = app.emit_to(prompter::LABEL, "reko:script-updated", &cur);
+                    }
+                }
+            }
+            version = v;
+            stamps = now;
+        }
+    });
 }
 
 // ---- commands -------------------------------------------------------------
@@ -548,6 +590,11 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// `reko script …`: the script library from the terminal. Returns the exit code.
+pub fn script_cli(args: &[String]) -> i32 {
+    cli::run(args)
+}
+
 /// `reko --install-model <id>`
 pub fn install_model_cli(id: &str) -> anyhow::Result<()> {
     models::install_with(id, &|r, t, stage| eprint!("\r{stage} {:.1}/{:.1} MB   ", r as f64 / 1e6, t as f64 / 1e6))?;
@@ -636,8 +683,9 @@ pub fn run() {
             hotkeys::apply(&handle);
             gamepad::spawn(handle.clone());
             updater::spawn_auto_check(handle.clone());
+            watch_library(handle.clone());
             let args: Vec<String> = std::env::args().collect();
-            if args.iter().any(|a| a == "--action") {
+            if args.iter().any(|a| a == "--action" || a == "--prompt") {
                 handle_args(&handle, &args);
             }
             Ok(())

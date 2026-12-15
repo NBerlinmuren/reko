@@ -356,6 +356,38 @@
       }
       else if (e.payload === "rewrite") openAi();
     });
+    // Scripts changed outside the app, by the `reko script` commands.
+    const unLib = listen<{ changed: string[]; removed: string[] }>("reko:library-changed", async (e) => {
+      const { changed, removed } = e.payload;
+      await refresh();
+      if (!selected) {
+        if (scripts.length) await select(scripts[0].id);
+      } else if (removed.includes(selected)) {
+        clearTimeout(saveTimer);
+        pendingSave = null;
+        selected = null;
+        title = "";
+        body = "";
+        if (scripts.length) await select(scripts[0].id);
+        say("That script was deleted from the terminal");
+      } else if (changed.includes(selected)) {
+        // Mid-edit, what's being typed here wins: it saves over the outside change.
+        if (pendingSave) return say("This script was changed from the terminal while you were typing. Your version was kept.", 6000);
+        const s = await api.getScript(selected);
+        if (s && s.id === selected && (s.title !== title || s.body !== body)) {
+          title = s.title;
+          body = s.body;
+          saving = "idle";
+          say("Updated from the terminal");
+        }
+      }
+    });
+    // `reko script open <script>` shows the script here as well as in the prompter.
+    const unSelect = listen<string>("reko:select", async (e) => {
+      await refresh();
+      if (e.payload !== selected && scripts.some((s) => s.id === e.payload)) await select(e.payload);
+      prompterOpen = await api.prompterOpen();
+    });
     const onBlur = () => flush();
     window.addEventListener("blur", onBlur);
     return () => {
@@ -365,6 +397,8 @@
       unMain.then((f) => f());
       unUpdate.then((f) => f());
       unDrop.then((f) => f());
+      unLib.then((f) => f());
+      unSelect.then((f) => f());
       window.removeEventListener("blur", onBlur);
     };
   });

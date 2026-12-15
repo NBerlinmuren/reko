@@ -37,6 +37,7 @@ The things that make a teleprompter pleasant to use, like scrolling that follows
 - [Scroll modes](#scroll-modes)
 - [Writing scripts](#writing-scripts)
 - [Controls](#controls)
+- [Scripts from the terminal](#scripts-from-the-terminal)
 - [Phone remote](#phone-remote)
 - [Recording yourself](#recording-yourself)
 - [Rehearsal stats](#rehearsal-stats)
@@ -85,6 +86,7 @@ The things that make a teleprompter pleasant to use, like scrolling that follows
 - Simple [markup](#writing-scripts) for sections, emphasis, notes and pauses
 - [Rehearsal stats](#rehearsal-stats): time, pace, coverage and skipped passages for every take
 - Optional [rewriting with Claude](#rewrite-with-claude) using your own API key
+- The [script library from the terminal](#scripts-from-the-terminal), for shell scripts and coding agents such as Claude Code
 
 ## Install
 
@@ -188,6 +190,34 @@ Ctrl+Enter starts the prompter, Ctrl+R opens the recorder, Ctrl+N makes a new sc
 ### From scripts
 
 Every shortcut is also a command: `reko --action toggle` (or `faster`, `slower`, `back`, `forward`, `restart`, `visibility`, `lock`, `mode`, `dock`, `record`, `recorder`). Use them from a Stream Deck, a window manager binding, or any script.
+
+## Scripts from the terminal
+
+Everything in the script library can be read and changed with `reko script`, so a shell script or a coding agent (Claude Code, for example) can write and edit your scripts for you. The commands use the same library as the app. Reko doesn't have to be running; if it is, the window shows a change within a second.
+
+| Command | What it does |
+|---|---|
+| `reko script list` | Every script: id, word count, last change, title |
+| `reko script show <script>` | Print a script's text |
+| `reko script new <title> [<file>\|-]` | Add a script, with text from a file, or `-` to read standard input |
+| `reko script set <script> [<file>\|-] [--title <title>]` | Replace a script's text, rename it, or both |
+| `reko script rm <script>` | Delete a script and its rehearsals |
+| `reko script open <script>` | Show a script in the prompter, starting Reko if it isn't running |
+| `reko script takes <script>` | [Rehearsal stats](#rehearsal-stats) for a script, as JSON |
+
+`<script>` is an id from `list` (or the first few characters of one), or a title (or a part of a title that only one script has). Add `--json` to `list`, `show`, `new` or `set` for output a program can read. A file can be text or Markdown, or a `.docx`, `.odt` or `.pdf`, which is imported as in the app.
+
+```sh
+reko script new "Launch talk" notes.md          # add a script from a file
+reko script show "launch talk" > talk.md        # get it out, edit talk.md ...
+reko script set "launch talk" talk.md           # ... and put it back
+echo "Thanks for coming." | reko script new "Closing" -
+reko script open closing                        # put it on the prompter
+```
+
+The terminal has no undo, so before `set` replaces a script's text or `rm` deletes a script, the old text is copied to a `backups` folder next to the library (see [Privacy](#privacy) for where that is; the newest 200 are kept), and the command prints the file's name. `set` won't replace a script with empty text unless you add `--empty`. If you're typing in a script in the app at the moment it is changed from the terminal, the app keeps what you typed.
+
+For Claude Code there is a skill in [`.claude/skills/reko`](.claude/skills/reko/SKILL.md) that explains these commands and the script markup. Copy that folder to `~/.claude/skills/` to have it in every session.
 
 ## Phone remote
 
@@ -384,6 +414,7 @@ src-tauri/src/          Rust
   remote.rs, remote.html  Phone remote
   import.rs               .docx / .odt / .pdf import
   ai.rs                   Claude rewrites
+  cli.rs                  `reko script`: the library from the terminal
   recorder.rs             Recorder window, writing recordings to disk
   updater.rs              Checking for and installing updates
   hotkeys.rs              Global shortcuts, GNOME integration
@@ -405,6 +436,8 @@ Command-line tools for testing without the interface:
 | `reko --install-model <id>` | Downloads a speech model |
 | `reko --import-test <file>` | Shows what importing a document produces |
 | `ANTHROPIC_API_KEY=… reko --ai <task> <file> [model]` | Runs a rewrite in the terminal |
+
+To try `reko script` without touching your own library, point it at another folder: `XDG_DATA_HOME=/tmp/reko-test reko script list` (Linux).
 
 ## Roadmap
 
